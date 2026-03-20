@@ -1,0 +1,90 @@
+version: '3.8'
+
+services:
+
+  # ── Database (MySQL) ─────────────────────────────────────────
+  # Start MySQL FIRST — backend waits for it to be healthy
+  mysql:
+    image: mysql:8.0
+    container_name: sticky-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=rootpassword
+      - MYSQL_DATABASE=stickynotes
+      - MYSQL_USER=stickyuser
+      - MYSQL_PASSWORD=stickypass
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - sticky-net
+    restart: unless-stopped
+    # ✅ FIX: healthcheck lets backend wait until MySQL is truly ready
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  # ── Backend (Node.js + Express) ──────────────────────────────
+  backend:
+    build: ./backend
+    container_name: sticky-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USER=stickyuser
+      - DB_PASSWORD=stickypass
+      - DB_NAME=stickynotes
+    # ✅ FIX: condition: service_healthy waits for MySQL healthcheck to pass
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - sticky-net
+    restart: unless-stopped
+
+  # ── Frontend (Nginx) ─────────────────────────────────────────
+  frontend:
+    build: ./frontend
+    container_name: sticky-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - sticky-net
+    restart: unless-stopped
+
+  # ── phpMyAdmin ───────────────────────────────────────────────
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: sticky-phpmyadmin
+    ports:
+      - "8080:80"
+    environment:
+      - PMA_HOST=mysql
+      - PMA_PORT=3306
+      - PMA_USER=stickyuser
+      - PMA_PASSWORD=stickypass
+    # ✅ FIX: also waits for MySQL to be healthy
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - sticky-net
+    restart: unless-stopped
+
+# ── Volumes ──────────────────────────────────────────────────
+volumes:
+  mysql-data:
+    driver: local
+
+# ── Networks ─────────────────────────────────────────────────
+networks:
+  sticky-net:
+    driver: bridge

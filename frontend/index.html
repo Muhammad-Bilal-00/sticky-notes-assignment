@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sticky Notes Board</title>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:#f0ede8; --surface:#faf8f5; --border:#e0dbd4; --text:#2d2926; --muted:#9a9088;
+      --shadow-sm:0 2px 8px rgba(0,0,0,0.08),0 1px 2px rgba(0,0,0,0.06);
+      --shadow:0 8px 24px rgba(0,0,0,0.12),0 2px 6px rgba(0,0,0,0.08);
+      --shadow-drag:0 24px 48px rgba(0,0,0,0.2),0 8px 16px rgba(0,0,0,0.1);
+      --yellow:#fde881; --pink:#ffb3c6; --blue:#b3d9ff; --green:#b8f0c8; --purple:#d5b8f0; --orange:#ffd4a3;
+    }
+    *{margin:0;padding:0;box-sizing:border-box;}
+    body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);background-image:radial-gradient(circle,rgba(0,0,0,0.04) 1px,transparent 1px);background-size:24px 24px;min-height:100vh;overflow-x:hidden;user-select:none;}
+    .toolbar{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(240,237,232,0.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);padding:0.75rem 1.5rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;}
+    .toolbar-logo{font-family:'Caveat',cursive;font-size:1.6rem;font-weight:700;color:var(--text);white-space:nowrap;}
+    .toolbar-logo span{color:#e05050;}
+    .search-wrap{flex:1;min-width:180px;max-width:320px;position:relative;}
+    .search-wrap svg{position:absolute;left:0.75rem;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;}
+    .search-input{width:100%;padding:0.5rem 0.75rem 0.5rem 2.25rem;border:1px solid var(--border);border-radius:50px;background:var(--surface);font-family:'Plus Jakarta Sans',sans-serif;font-size:0.85rem;color:var(--text);outline:none;transition:all 0.2s;}
+    .search-input:focus{border-color:#c9b400;box-shadow:0 0 0 3px rgba(201,180,0,0.12);}
+    .search-input::placeholder{color:var(--muted);}
+    .filter-pills{display:flex;gap:0.4rem;flex-wrap:wrap;}
+    .filter-pill{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:all 0.15s;}
+    .filter-pill.active{border-color:var(--text);transform:scale(1.15);}
+    .filter-pill.all{background:conic-gradient(#fde881 0deg,#ffb3c6 60deg,#b3d9ff 120deg,#b8f0c8 180deg,#d5b8f0 240deg,#ffd4a3 300deg,#fde881 360deg);}
+    .filter-pill[data-color="yellow"]{background:var(--yellow);}.filter-pill[data-color="pink"]{background:var(--pink);}
+    .filter-pill[data-color="blue"]{background:var(--blue);}.filter-pill[data-color="green"]{background:var(--green);}
+    .filter-pill[data-color="purple"]{background:var(--purple);}.filter-pill[data-color="orange"]{background:var(--orange);}
+    .btn-add{display:flex;align-items:center;gap:0.4rem;padding:0.5rem 1.1rem;background:var(--text);color:var(--bg);border:none;border-radius:50px;font-family:'Plus Jakarta Sans',sans-serif;font-size:0.85rem;font-weight:600;cursor:pointer;transition:all 0.2s;white-space:nowrap;}
+    .btn-add:hover{background:#111;transform:translateY(-1px);box-shadow:var(--shadow-sm);}
+    .note-count{font-size:0.78rem;color:var(--muted);white-space:nowrap;}
+    .api-status{display:flex;align-items:center;gap:5px;font-size:0.72rem;color:var(--muted);}
+    .api-dot{width:7px;height:7px;border-radius:50%;background:#ccc;transition:background 0.3s;}
+    .api-dot.ok{background:#2a7a3a;}.api-dot.err{background:#e05050;}
+    #board{position:relative;min-height:calc(100vh - 60px);margin-top:60px;padding:2rem;}
+    .note{position:absolute;width:220px;min-height:180px;border-radius:3px;box-shadow:var(--shadow);display:flex;flex-direction:column;cursor:grab;touch-action:none;transition:box-shadow 0.2s,transform 0.15s;animation:noteIn 0.35s cubic-bezier(0.34,1.56,0.64,1) both;}
+    .note.dragging{cursor:grabbing;box-shadow:var(--shadow-drag);transform:rotate(2deg) scale(1.04);z-index:500!important;}
+    .note.hidden{display:none;}
+    .note::before{content:'';position:absolute;top:-12px;left:50%;transform:translateX(-50%);width:48px;height:20px;background:rgba(255,255,255,0.55);box-shadow:0 1px 3px rgba(0,0,0,0.1);clip-path:polygon(2% 0%,98% 0%,100% 100%,0% 100%);pointer-events:none;}
+    .note-header{padding:0.5rem 0.5rem 0.25rem;display:flex;justify-content:flex-end;gap:0.25rem;}
+    .note-action{width:22px;height:22px;border-radius:50%;border:none;cursor:pointer;font-size:0.7rem;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.08);color:rgba(0,0,0,0.5);transition:all 0.15s;}
+    .note-action:hover{background:rgba(0,0,0,0.18);transform:scale(1.1);}
+    .note-action.del:hover{background:#e05050;color:#fff;}
+    .note-content{flex:1;padding:0 1rem 0.75rem;}
+    .note-title{font-family:'Caveat',cursive;font-size:1.2rem;font-weight:700;color:rgba(0,0,0,0.75);outline:none;border:none;background:transparent;width:100%;resize:none;cursor:inherit;line-height:1.3;margin-bottom:0.35rem;}
+    .note-body{font-family:'Caveat',cursive;font-size:1.05rem;color:rgba(0,0,0,0.6);outline:none;border:none;background:transparent;width:100%;resize:none;cursor:inherit;line-height:1.5;min-height:80px;}
+    .note-title:focus,.note-body:focus{cursor:text;}
+    .note-title::placeholder,.note-body::placeholder{color:rgba(0,0,0,0.25);}
+    .note-footer{padding:0.5rem 1rem;display:flex;justify-content:space-between;align-items:center;}
+    .note-ts{font-size:0.68rem;color:rgba(0,0,0,0.35);font-family:'Plus Jakarta Sans',sans-serif;}
+    .color-dots{display:flex;gap:4px;}
+    .color-dot{width:10px;height:10px;border-radius:50%;cursor:pointer;opacity:0.6;transition:all 0.15s;border:1.5px solid transparent;}
+    .color-dot:hover{opacity:1;transform:scale(1.3);}
+    .color-dot.active{opacity:1;border-color:rgba(0,0,0,0.4);}
+    .note[data-color="yellow"]{background:var(--yellow);}.note[data-color="pink"]{background:var(--pink);}
+    .note[data-color="blue"]{background:var(--blue);}.note[data-color="green"]{background:var(--green);}
+    .note[data-color="purple"]{background:var(--purple);}.note[data-color="orange"]{background:var(--orange);}
+    .empty-state{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;}
+    .empty-state .icon{font-size:4rem;opacity:0.25;margin-bottom:0.75rem;}
+    .empty-state p{color:var(--muted);font-size:0.9rem;}
+    @keyframes noteIn{from{opacity:0;transform:translateY(-20px) rotate(-3deg) scale(0.9);}to{opacity:1;transform:translateY(0) rotate(var(--rot,0deg)) scale(1);}}
+  </style>
+</head>
+<body>
+<div class="toolbar">
+  <div class="toolbar-logo">sticky<span>.</span></div>
+  <div class="search-wrap">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input id="searchInput" class="search-input" type="text" placeholder="Search notes…"/>
+  </div>
+  <div class="filter-pills" id="filterPills">
+    <div class="filter-pill all active" data-color="all"></div>
+    <div class="filter-pill" data-color="yellow"></div><div class="filter-pill" data-color="pink"></div>
+    <div class="filter-pill" data-color="blue"></div><div class="filter-pill" data-color="green"></div>
+    <div class="filter-pill" data-color="purple"></div><div class="filter-pill" data-color="orange"></div>
+  </div>
+  <button class="btn-add" id="addBtn">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+    New Note
+  </button>
+  <span class="note-count" id="noteCount">0 notes</span>
+  <div class="api-status"><div class="api-dot" id="apiDot"></div><span id="apiLabel">connecting…</span></div>
+</div>
+<div id="board">
+  <div class="empty-state" id="emptyState">
+    <div class="icon">📋</div>
+    <p>No notes yet. Click <strong>New Note</strong> to start!</p>
+  </div>
+</div>
+<script>
+const API='/api', COLORS=['yellow','pink','blue','green','purple','orange'];
+let notes=[],maxZ=10,searchText='',filterColor='all';
+
+async function apiFetch(path,opts={}){
+  const res=await fetch(API+path,{headers:{'Content-Type':'application/json'},...opts});
+  if(!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+function setStatus(ok){
+  document.getElementById('apiDot').className='api-dot '+(ok?'ok':'err');
+  document.getElementById('apiLabel').textContent=ok?'MySQL connected':'offline';
+}
+function randomPos(){
+  const bw=window.innerWidth-280,bh=window.innerHeight-300;
+  return{x:Math.max(40,Math.min(bw,80+Math.random()*Math.max(bw-80,1))),y:Math.max(40,Math.min(bh,100+Math.random()*Math.max(bh-100,1)))};
+}
+async function loadNotes(){
+  try{
+    notes=await apiFetch('/notes'); setStatus(true);
+    if(notes.length) maxZ=Math.max(...notes.map(n=>n.zIndex||10),maxZ);
+    notes.forEach(n=>renderNote(n)); updateCount(); toggleEmpty();
+    if(notes.length===0){
+      await createNote({title:'Welcome! 👋',body:'Drag me around!\nEdit title & body.\nChange my color below.',color:'yellow'});
+      await createNote({title:'Tips ✨',body:'Use search to find notes.\nFilter by color dots!',color:'blue'});
+      await createNote({title:'Todo 📝',body:'• Task 1: Docker\n• Task 2: Compose\n• Task 3: Kubernetes',color:'green'});
+    }
+  }catch(e){setStatus(false);console.error('Load failed:',e);}
+}
+async function createNote(opts={}){
+  const pos=randomPos();
+  const payload={title:opts.title||'',body:opts.body||'',color:opts.color||COLORS[Math.floor(Math.random()*COLORS.length)],x:opts.x??pos.x,y:opts.y??pos.y,zIndex:++maxZ,createdAt:new Date().toISOString()};
+  try{const saved=await apiFetch('/notes',{method:'POST',body:JSON.stringify(payload)});notes.push(saved);renderNote(saved);applyFilters();updateCount();}
+  catch(e){console.error('Create failed:',e);}
+}
+async function deleteNote(id){
+  try{
+    await apiFetch(`/notes/${id}`,{method:'DELETE'});
+    notes=notes.filter(n=>n.id!==id);
+    const el=document.getElementById('note-'+id);
+    if(el){el.style.transition='all 0.25s';el.style.opacity='0';el.style.transform='scale(0.8) rotate(5deg)';setTimeout(()=>el.remove(),250);}
+    updateCount();toggleEmpty();
+  }catch(e){console.error('Delete failed:',e);}
+}
+function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms);};}
+const syncNote=debounce(async(id,patch)=>{try{await apiFetch(`/notes/${id}`,{method:'PUT',body:JSON.stringify(patch)});}catch(e){console.error('Sync failed:',e);}},600);
+
+function renderNote(data){
+  const board=document.getElementById('board'),el=document.createElement('div');
+  el.className='note';el.id='note-'+data.id;el.dataset.color=data.color;el.dataset.id=data.id;
+  const rot=(Math.random()-0.5)*4;
+  el.style.cssText=`left:${data.x}px;top:${data.y}px;z-index:${data.zIndex};--rot:${rot}deg;transform:rotate(${rot}deg);`;
+  const ts=new Date(data.createdAt).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+  el.innerHTML=`<div class="note-header"><button class="note-action del" data-action="delete" title="Delete">✕</button></div>
+    <div class="note-content">
+      <textarea class="note-title" placeholder="Title…" maxlength="60">${escHtml(data.title)}</textarea>
+      <textarea class="note-body" placeholder="Write something…">${escHtml(data.body)}</textarea>
+    </div>
+    <div class="note-footer"><span class="note-ts">${ts}</span>
+      <div class="color-dots">${COLORS.map(c=>`<div class="color-dot${c===data.color?' active':''}" data-dot="${c}" style="background:var(--${c})"></div>`).join('')}</div>
+    </div>`;
+  board.appendChild(el);attachNoteEvents(el,data);toggleEmpty();
+}
+function escHtml(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function attachNoteEvents(el,data){
+  const id=data.id;
+  el.addEventListener('mousedown',()=>{el.style.zIndex=++maxZ;syncNote(id,{zIndex:maxZ});});
+  el.querySelector('[data-action="delete"]').addEventListener('click',e=>{e.stopPropagation();deleteNote(id);});
+  const titleEl=el.querySelector('.note-title'),bodyEl=el.querySelector('.note-body');
+  titleEl.addEventListener('input',()=>{data.title=titleEl.value;syncNote(id,{title:titleEl.value});applyFilters();});
+  bodyEl.addEventListener('input',()=>{data.body=bodyEl.value;syncNote(id,{body:bodyEl.value});applyFilters();});
+  [titleEl,bodyEl].forEach(ta=>{ta.addEventListener('mousedown',e=>e.stopPropagation());ta.addEventListener('touchstart',e=>e.stopPropagation(),{passive:false});});
+  el.querySelectorAll('.color-dot').forEach(dot=>{
+    dot.addEventListener('click',e=>{e.stopPropagation();const color=dot.dataset.dot;el.dataset.color=color;el.querySelectorAll('.color-dot').forEach(d=>d.classList.toggle('active',d.dataset.dot===color));data.color=color;syncNote(id,{color});applyFilters();});
+  });
+  let dragging=false,startX,startY,noteX,noteY;
+  function onDown(e){if(['TEXTAREA','INPUT','BUTTON'].includes(e.target.tagName))return;e.preventDefault();dragging=true;el.classList.add('dragging');const c=e.touches?e.touches[0]:e;startX=c.clientX;startY=c.clientY;noteX=data.x;noteY=data.y;el.style.zIndex=++maxZ;}
+  function onMove(e){if(!dragging)return;const c=e.touches?e.touches[0]:e;let nx=noteX+c.clientX-startX,ny=noteY+c.clientY-startY;const bw=document.getElementById('board').clientWidth-el.offsetWidth,bh=document.getElementById('board').clientHeight-el.offsetHeight;nx=Math.max(0,Math.min(bw,nx));ny=Math.max(0,Math.min(bh,ny));el.style.left=nx+'px';el.style.top=ny+'px';data.x=nx;data.y=ny;}
+  function onUp(){if(!dragging)return;dragging=false;el.classList.remove('dragging');const rot=(Math.random()-0.5)*4;el.style.transform=`rotate(${rot}deg)`;syncNote(id,{x:data.x,y:data.y,zIndex:maxZ});}
+  el.addEventListener('mousedown',onDown);el.addEventListener('touchstart',onDown,{passive:false});
+  document.addEventListener('mousemove',onMove);document.addEventListener('touchmove',onMove,{passive:false});
+  document.addEventListener('mouseup',onUp);document.addEventListener('touchend',onUp);
+}
+function applyFilters(){
+  let visible=0;
+  document.querySelectorAll('.note').forEach(el=>{
+    const note=notes.find(n=>n.id==el.dataset.id);if(!note)return;
+    const mc=filterColor==='all'||note.color===filterColor;
+    const ms=!searchText||(note.title||'').toLowerCase().includes(searchText)||(note.body||'').toLowerCase().includes(searchText);
+    const show=mc&&ms;el.classList.toggle('hidden',!show);if(show)visible++;
+  });updateCount(visible);toggleEmpty();
+}
+function updateCount(visible){const total=notes.length,el=document.getElementById('noteCount');el.textContent=(visible===undefined||visible===total)?`${total} note${total!==1?'s':''}`: `${visible}/${total} notes`;}
+function toggleEmpty(){document.getElementById('emptyState').style.display=document.querySelectorAll('.note:not(.hidden)').length===0?'block':'none';}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  loadNotes();
+  document.getElementById('addBtn').addEventListener('click',()=>createNote());
+  document.getElementById('searchInput').addEventListener('input',e=>{searchText=e.target.value.toLowerCase().trim();applyFilters();});
+  document.getElementById('filterPills').addEventListener('click',e=>{const pill=e.target.closest('.filter-pill');if(!pill)return;document.querySelectorAll('.filter-pill').forEach(p=>p.classList.remove('active'));pill.classList.add('active');filterColor=pill.dataset.color;applyFilters();});
+  document.addEventListener('keydown',e=>{if(e.key==='n'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName))createNote();});
+});
+</script>
+</body>
+</html>
